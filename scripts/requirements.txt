@@ -5,3 +5,4 @@ lightgbm>=4.0.0
 plotly>=5.20.0
 streamlit>=1.35.0
 openai>=1.30.0
+statsmodels>=0.14.0

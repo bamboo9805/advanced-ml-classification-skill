@@ -1,6 +1,6 @@
 {
   "name": "AdvancedMLClassificationSkill",
-  "description": "自动化生成工业级机器学习分类算法代码、调用算法做预测、输出准确率对比和可视化结果，支持新手友好的结果解读。",
+  "description": "自动化完成工业级机器学习预测任务：支持分类算法生成与评估，并新增单变量时间序列预测（含fallback）及可视化解读。",
   "inputs": {
     "data_path": {
       "type": "str",
@@ -65,6 +65,28 @@
       "required": false,
       "default": true,
       "description": "是否计算特征重要性排序"
+    },
+    "date_col": {
+      "type": "str",
+      "required": false,
+      "description": "时间序列任务的日期列名"
+    },
+    "value_col": {
+      "type": "str",
+      "required": false,
+      "description": "时间序列任务的数值列名"
+    },
+    "horizon": {
+      "type": "int",
+      "required": false,
+      "default": 14,
+      "description": "时间序列预测步数"
+    },
+    "freq": {
+      "type": "str",
+      "required": false,
+      "default": "D",
+      "description": "时间频率，如 D/W/M"
     }
   },
   "outputs": {
@@ -95,6 +117,18 @@
     "feature_importance": {
       "type": "dict",
       "description": "最佳算法的特征重要性排序结果"
+    },
+    "timeseries_metrics": {
+      "type": "dict",
+      "description": "时间序列回测指标（mae/rmse/mape）"
+    },
+    "timeseries_forecast": {
+      "type": "list[dict]",
+      "description": "时间序列未来预测点"
+    },
+    "timeseries_model_used": {
+      "type": "str",
+      "description": "时间序列最终采用模型（含fallback信息）"
     }
   }
 }
