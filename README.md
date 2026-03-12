@@ -15,16 +15,22 @@
 
 ---
 
-## 1. 环境准备
+## 1. 环境准备（已做减法）
+
+推荐直接一键启动，不需要你手动折腾环境变量：
 
 ```bash
-cd scripts
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+./one_click_start.sh
 ```
 
+启动脚本会自动：
+1. 优先复用当前已激活虚拟环境（`$VIRTUAL_ENV`）
+2. 否则自动寻找仓库已有 `.venv`
+3. 都没有时自动创建 `scripts/.venv`
+4. 仅在 `requirements.txt` 变更时才重新安装依赖
+
 > 说明：
+> - 默认纯本地运行，不需要配置任何环境变量。
 > - `xgboost` / `lightgbm` / `statsmodels` 在部分系统可能需要额外编译依赖。
 > - 即使 `statsmodels` 不可用，时间序列模块也会回退并继续输出预测结果。
 
@@ -75,10 +81,16 @@ python time_series_forecast_skill.py \
 
 ## 3. Web 可视化（Streamlit）
 
+最简单：
+
 ```bash
-cd scripts
-source .venv/bin/activate
-streamlit run app.py
+./one_click_start.sh
+```
+
+自定义端口（不需要环境变量）：
+
+```bash
+./one_click_start.sh --port 18501 --host 0.0.0.0
 ```
 
 新版 UI 特性：

@@ -18,6 +18,7 @@ from time_series_forecast_skill import run_skill as run_timeseries_skill
 st.set_page_config(page_title="AI预测工作台", page_icon="📊", layout="wide")
 st.title("📊 AI预测工作台")
 st.caption("分类建模 + 时间序列预测，一站式实验与可视化")
+st.info("默认纯本地运行：无需配置任何环境变量。仅在你想启用大模型代码增强时，再填写可选 API Key。")
 
 
 # ---------- shared helpers ----------
@@ -63,7 +64,6 @@ with st.sidebar:
             )
             test_size = st.slider("测试集比例", min_value=0.1, max_value=0.5, value=0.2, step=0.05)
             random_state = st.number_input("随机种子", min_value=0, max_value=99999, value=42, step=1)
-            openai_api_key = st.text_input("OpenAI API Key（可选）", type="password")
 
         with st.expander("交叉验证", expanded=False):
             enable_cv = st.checkbox("启用交叉验证", value=False)
@@ -113,6 +113,11 @@ with st.sidebar:
 
         with st.expander("高级选项", expanded=False):
             feature_importance_enabled = st.checkbox("计算特征重要性排序", value=True)
+            openai_api_key = st.text_input(
+                "可选 API Key（仅启用大模型代码增强时填写）",
+                type="password",
+                help="留空时走纯本地模板，不需要任何环境变量。",
+            )
 
     else:
         st.caption("时间序列 demo：./demo_timeseries.csv")

@@ -115,7 +115,8 @@ class AdvancedMLClassificationSkill:
             "scoring": str(search_options.get("scoring", "accuracy")),
         }
 
-        self.openai_api_key = openai_api_key or os.getenv("OPENAI_API_KEY")
+        # 做减法：默认不依赖环境变量，只有显式传入 key 时才启用大模型增强。
+        self.openai_api_key = openai_api_key
         self.openai_client = self._init_openai_client()
 
     def _init_openai_client(self) -> Any:
