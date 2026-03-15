@@ -3,68 +3,61 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_DIR="$ROOT_DIR/scripts"
-HELPER="$SCRIPT_DIR/venv_helper.sh"
-
 HOST="127.0.0.1"
 PORT="8501"
-OPEN_BROWSER=1
-
-usage() {
-  cat <<'EOF'
-Usage: ./one_click_start.sh [--host HOST] [--port PORT] [--no-browser]
-
-默认行为：
-- 自动寻找最合适虚拟环境（优先当前激活环境）
-- 若不存在则自动创建 scripts/.venv
-- 自动按 requirements 变更增量安装依赖
-EOF
-}
+SKIP_INSTALL=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --host)
+      if [[ $# -lt 2 ]]; then
+        echo "--host 需要一个参数" >&2
+        exit 1
+      fi
       HOST="$2"
       shift 2
       ;;
     --port)
+      if [[ $# -lt 2 ]]; then
+        echo "--port 需要一个参数" >&2
+        exit 1
+      fi
       PORT="$2"
       shift 2
       ;;
-    --no-browser)
-      OPEN_BROWSER=0
+    --skip-install)
+      SKIP_INSTALL=1
       shift
       ;;
     -h|--help)
-      usage
+      cat <<'EOF'
+Usage: ./one_click_start.sh [--host 127.0.0.1] [--port 8501] [--skip-install]
+
+启动 Streamlit 前端（自动选择/创建虚拟环境并安装依赖）。
+EOF
       exit 0
       ;;
     *)
-      echo "Unknown arg: $1"
-      usage
+      echo "未知参数: $1" >&2
       exit 1
       ;;
   esac
 done
 
-# shellcheck disable=SC1090
-source "$HELPER"
-
 cd "$SCRIPT_DIR"
-
-VENV_PATH="$(find_or_create_venv "$ROOT_DIR")"
-activate_venv "$VENV_PATH"
-ensure_requirements "$SCRIPT_DIR/requirements.txt" "$VENV_PATH"
-
-echo "[AI Skill] Using venv: $VENV_PATH"
-echo "[AI Skill] Launching: http://${HOST}:${PORT}"
-
-if [[ "$OPEN_BROWSER" == "1" ]]; then
-  (
-    sleep 2
-    open "http://${HOST}:${PORT}"
-  ) >/dev/null 2>&1 &
+# shellcheck disable=SC1091
+if [[ "$SKIP_INSTALL" -eq 1 ]]; then
+  source "$SCRIPT_DIR/setup_env.sh" --skip-install
+else
+  source "$SCRIPT_DIR/setup_env.sh"
 fi
 
+(
+  sleep 2
+  open "http://${HOST}:${PORT}"
+) >/dev/null 2>&1 &
+
+echo "[one_click_start] 启动中: http://${HOST}:${PORT}"
 exec python -m streamlit run app.py \
   --server.address "$HOST" \
   --server.port "$PORT" \

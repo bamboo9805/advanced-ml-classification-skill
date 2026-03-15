@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Streamlit 前端：分类 + 时间序列预测双模式工作台。"""
+"""Streamlit 前端：分类 + 时间序列 + 回归预测三模式工作台。"""
 
 from __future__ import annotations
 
@@ -12,12 +12,34 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from advanced_ml_skill import AdvancedMLClassificationSkill
+from regression_forecast_skill import run_skill as run_regression_skill
 from time_series_forecast_skill import run_skill as run_timeseries_skill
+
+TIME_SERIES_MODEL_OPTIONS = [
+    "naive_last",
+    "seasonal_naive",
+    "drift",
+    "holt",
+    "exp_smoothing",
+    "arima",
+    "autoreg",
+    "prophet",
+]
+
+REGRESSION_MODEL_OPTIONS = [
+    "linear_regression",
+    "random_forest",
+    "xgboost",
+    "lightgbm",
+    "elasticnet",
+    "svr",
+    "knn",
+]
 
 
 st.set_page_config(page_title="AI预测工作台", page_icon="📊", layout="wide")
 st.title("📊 AI预测工作台")
-st.caption("分类建模 + 时间序列预测，一站式实验与可视化")
+st.caption("分类建模 + 时间序列预测 + 回归预测，一站式实验与可视化")
 st.info("默认纯本地运行：无需配置任何环境变量。仅在你想启用大模型代码增强时，再填写可选 API Key。")
 
 
@@ -45,7 +67,7 @@ def render_error_panel(errors: Dict[str, str]) -> None:
 # ---------- sidebar ----------
 with st.sidebar:
     st.header("任务模式")
-    task_mode = st.radio("选择任务", options=["分类建模", "时间序列预测"], index=0)
+    task_mode = st.radio("选择任务", options=["分类建模", "时间序列预测", "回归预测"], index=0)
 
     st.divider()
     st.header("数据输入")
@@ -119,14 +141,33 @@ with st.sidebar:
                 help="留空时走纯本地模板，不需要任何环境变量。",
             )
 
-    else:
+    elif task_mode == "时间序列预测":
         st.caption("时间序列 demo：./demo_timeseries.csv")
         with st.expander("时间序列参数", expanded=True):
             date_col = st.text_input("日期列名", value="date")
             value_col = st.text_input("数值列名", value="sales")
             horizon = st.slider("预测步数", min_value=3, max_value=90, value=14, step=1)
             freq = st.selectbox("频率", options=["D", "W", "M"], index=0)
-            test_size = st.slider("回测窗口", min_value=3, max_value=60, value=14, step=1)
+            ts_test_size = st.slider("回测窗口", min_value=3, max_value=60, value=14, step=1)
+            season_length = st.slider("季节长度", min_value=2, max_value=30, value=7, step=1)
+            ts_models = st.multiselect(
+                "时间序列模型",
+                options=TIME_SERIES_MODEL_OPTIONS,
+                default=TIME_SERIES_MODEL_OPTIONS,
+                help="可多选，建议先保留默认全选。若未安装 prophet，会在结果中显示该模型失败，但不影响其它模型。",
+            )
+    else:
+        st.caption("回归 demo：./scripts/demo_regression.csv")
+        with st.expander("回归参数", expanded=True):
+            reg_target_col = st.text_input("目标列名（数值）", value="target")
+            reg_test_size = st.slider("测试集比例", min_value=0.1, max_value=0.5, value=0.2, step=0.05)
+            reg_random_state = st.number_input("随机种子", min_value=0, max_value=99999, value=42, step=1)
+            reg_models = st.multiselect(
+                "回归模型",
+                options=REGRESSION_MODEL_OPTIONS,
+                default=REGRESSION_MODEL_OPTIONS,
+                help="可多选。若部分模型依赖缺失，仅该模型失败，不影响其它模型。",
+            )
 
 run_clicked = st.button("🚀 开始运行", type="primary")
 
@@ -267,9 +308,13 @@ if run_clicked:
             st.error("分类任务执行失败")
             st.exception(exc)
 
-    else:
+    elif task_mode == "时间序列预测":
         if not date_col.strip() or not value_col.strip():
             st.error("请填写日期列和值列。")
+            st.stop()
+
+        if not ts_models:
+            st.error("请至少选择一个时间序列模型。")
             st.stop()
 
         try:
@@ -281,53 +326,177 @@ if run_clicked:
                         "value_col": value_col.strip(),
                         "horizon": int(horizon),
                         "freq": freq,
-                        "test_size": int(test_size),
+                        "test_size": int(ts_test_size),
+                        "models": ts_models,
+                        "season_length": int(season_length),
                     }
                 )
 
             st.success("时间序列任务完成")
 
+            best_metrics = ts_result.get("best_metrics", {})
+            best_model = ts_result.get("best_label") or ts_result.get("best_model", "-")
+            ok_models = [m for m in ts_result.get("model_results", []) if m.get("status") == "ok"]
+
             col1, col2, col3, col4 = st.columns(4)
-            col1.metric("模型", ts_result["model_used"])
-            col2.metric("MAE", ts_result["metrics"]["mae"])
-            col3.metric("RMSE", ts_result["metrics"]["rmse"])
-            col4.metric("MAPE", f"{ts_result['metrics']['mape']}%" if ts_result['metrics']['mape'] is not None else "-")
+            col1.metric("最佳模型", best_model)
+            col2.metric("MAE", best_metrics.get("mae", "-"))
+            col3.metric("RMSE", best_metrics.get("rmse", "-"))
+            mape_val = best_metrics.get("mape")
+            col4.metric("MAPE", f"{mape_val}%" if mape_val is not None else "-")
 
             if ts_result.get("fallback_used"):
                 st.warning(ts_result.get("message", "已启用 fallback 模型"))
             else:
                 st.info(ts_result.get("message", "预测完成"))
 
-            history_df = pd.DataFrame(ts_result["history_tail"])
-            forecast_df = pd.DataFrame(ts_result["forecast"])
-            history_df["date"] = pd.to_datetime(history_df["date"])
-            forecast_df["date"] = pd.to_datetime(forecast_df["date"])
+            st.caption(f"成功模型数：{len(ok_models)}/{len(ts_result.get('model_results', []))}")
 
-            fig = go.Figure()
-            fig.add_trace(
-                go.Scatter(
-                    x=history_df["date"],
-                    y=history_df["value"],
-                    mode="lines",
-                    name="历史值",
-                    line={"color": "#1f77b4", "width": 2},
+            model_rows = []
+            for item in ts_result.get("model_results", []):
+                metrics = item.get("metrics") or {}
+                model_rows.append(
+                    {
+                        "模型": item.get("label") or item.get("model"),
+                        "状态": item.get("status"),
+                        "MAE": metrics.get("mae", "-"),
+                        "RMSE": metrics.get("rmse", "-"),
+                        "MAPE": metrics.get("mape", "-"),
+                        "SMAPE": metrics.get("smape", "-"),
+                        "备注": item.get("message", ""),
+                    }
                 )
-            )
-            fig.add_trace(
-                go.Scatter(
-                    x=forecast_df["date"],
-                    y=forecast_df["prediction"],
-                    mode="lines+markers",
-                    name="预测值",
-                    line={"color": "#ff7f0e", "width": 2, "dash": "dash"},
+
+            if model_rows:
+                st.subheader("模型对比结果")
+                st.dataframe(pd.DataFrame(model_rows), use_container_width=True)
+
+            render_error_panel(ts_result.get("errors", {}))
+
+            history_df = pd.DataFrame(ts_result.get("history_tail", []))
+            forecast_df = pd.DataFrame(ts_result.get("forecast", []))
+
+            if not history_df.empty and "date" in history_df.columns:
+                history_df["date"] = pd.to_datetime(history_df["date"])
+            if not forecast_df.empty and "date" in forecast_df.columns:
+                forecast_df["date"] = pd.to_datetime(forecast_df["date"])
+
+            if not history_df.empty and not forecast_df.empty:
+                fig = go.Figure()
+                fig.add_trace(
+                    go.Scatter(
+                        x=history_df["date"],
+                        y=history_df["value"],
+                        mode="lines",
+                        name="历史值",
+                        line={"color": "#1f77b4", "width": 2},
+                    )
                 )
-            )
-            fig.update_layout(title="时间序列预测结果", xaxis_title="日期", yaxis_title="数值")
-            st.plotly_chart(fig, use_container_width=True)
+                fig.add_trace(
+                    go.Scatter(
+                        x=forecast_df["date"],
+                        y=forecast_df["prediction"],
+                        mode="lines+markers",
+                        name="预测值",
+                        line={"color": "#ff7f0e", "width": 2, "dash": "dash"},
+                    )
+                )
+                fig.update_layout(title="时间序列预测结果", xaxis_title="日期", yaxis_title="数值")
+                st.plotly_chart(fig, use_container_width=True)
 
             st.subheader("未来预测明细")
             st.dataframe(forecast_df, use_container_width=True)
 
         except Exception as exc:
             st.error("时间序列任务执行失败")
+            st.exception(exc)
+
+    else:
+        if not reg_target_col.strip():
+            st.error("请填写回归目标列。")
+            st.stop()
+
+        if not reg_models:
+            st.error("请至少选择一个回归模型。")
+            st.stop()
+
+        try:
+            with st.spinner("回归预测中，请稍候..."):
+                reg_result = run_regression_skill(
+                    {
+                        "data_path": data_path,
+                        "target_col": reg_target_col.strip(),
+                        "test_size": float(reg_test_size),
+                        "random_state": int(reg_random_state),
+                        "models": reg_models,
+                    }
+                )
+
+            st.success("回归任务完成")
+
+            best_metrics = reg_result.get("best_metrics", {})
+            best_model = reg_result.get("best_label") or reg_result.get("best_model", "-")
+            ok_models = [m for m in reg_result.get("model_results", []) if m.get("status") == "ok"]
+
+            col1, col2, col3, col4 = st.columns(4)
+            col1.metric("最佳模型", best_model)
+            col2.metric("MAE", best_metrics.get("mae", "-"))
+            col3.metric("RMSE", best_metrics.get("rmse", "-"))
+            col4.metric("R²", best_metrics.get("r2", "-"))
+
+            st.caption(f"成功模型数：{len(ok_models)}/{len(reg_result.get('model_results', []))}")
+
+            model_rows = []
+            for item in reg_result.get("model_results", []):
+                metrics = item.get("metrics") or {}
+                model_rows.append(
+                    {
+                        "模型": item.get("label") or item.get("model"),
+                        "状态": item.get("status"),
+                        "MAE": metrics.get("mae", "-"),
+                        "RMSE": metrics.get("rmse", "-"),
+                        "R²": metrics.get("r2", "-"),
+                        "MAPE": metrics.get("mape", "-"),
+                        "备注": item.get("message", ""),
+                    }
+                )
+
+            if model_rows:
+                st.subheader("回归模型对比结果")
+                st.dataframe(pd.DataFrame(model_rows), use_container_width=True)
+
+            render_error_panel(reg_result.get("errors", {}))
+
+            pred_df = pd.DataFrame(reg_result.get("prediction_table", []))
+            if not pred_df.empty:
+                fig = go.Figure()
+                fig.add_trace(
+                    go.Scatter(
+                        x=pred_df["actual"],
+                        y=pred_df["prediction"],
+                        mode="markers",
+                        name="预测散点",
+                        marker={"size": 7, "opacity": 0.7, "color": "#1f77b4"},
+                    )
+                )
+                if len(pred_df) >= 2:
+                    min_v = float(min(pred_df["actual"].min(), pred_df["prediction"].min()))
+                    max_v = float(max(pred_df["actual"].max(), pred_df["prediction"].max()))
+                    fig.add_trace(
+                        go.Scatter(
+                            x=[min_v, max_v],
+                            y=[min_v, max_v],
+                            mode="lines",
+                            name="理想线 y=x",
+                            line={"color": "#ff7f0e", "dash": "dash"},
+                        )
+                    )
+                fig.update_layout(title="回归预测：真实值 vs 预测值", xaxis_title="真实值", yaxis_title="预测值")
+                st.plotly_chart(fig, use_container_width=True)
+
+            st.subheader("预测明细（测试集）")
+            st.dataframe(pred_df, use_container_width=True)
+
+        except Exception as exc:
+            st.error("回归任务执行失败")
             st.exception(exc)

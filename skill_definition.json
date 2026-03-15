@@ -1,6 +1,6 @@
 {
   "name": "AdvancedMLClassificationSkill",
-  "description": "自动化完成工业级机器学习预测任务：支持分类算法生成与评估，并新增单变量时间序列预测（含fallback）及可视化解读。",
+  "description": "自动化完成工业级机器学习预测任务：支持分类算法训练与对比、多模型时间序列预测（含 Prophet 可选）和多模型回归预测，输出指标对比与可视化。",
   "inputs": {
     "data_path": {
       "type": "str",
@@ -66,27 +66,53 @@
       "default": true,
       "description": "是否计算特征重要性排序"
     },
-    "date_col": {
+    "task_mode": {
       "type": "str",
       "required": false,
-      "description": "时间序列任务的日期列名"
+      "default": "classification",
+      "description": "任务模式：classification | timeseries | regression"
     },
-    "value_col": {
-      "type": "str",
+    "timeseries_options": {
+      "type": "dict",
       "required": false,
-      "description": "时间序列任务的数值列名"
+      "default": {
+        "date_col": "date",
+        "value_col": "sales",
+        "horizon": 14,
+        "freq": "D",
+        "test_size": 14,
+        "season_length": 7,
+        "models": [
+          "naive_last",
+          "seasonal_naive",
+          "drift",
+          "holt",
+          "exp_smoothing",
+          "arima",
+          "autoreg",
+          "prophet"
+        ]
+      },
+      "description": "时间序列预测参数"
     },
-    "horizon": {
-      "type": "int",
+    "regression_options": {
+      "type": "dict",
       "required": false,
-      "default": 14,
-      "description": "时间序列预测步数"
-    },
-    "freq": {
-      "type": "str",
-      "required": false,
-      "default": "D",
-      "description": "时间频率，如 D/W/M"
+      "default": {
+        "target_col": "target",
+        "test_size": 0.2,
+        "random_state": 42,
+        "models": [
+          "linear_regression",
+          "random_forest",
+          "xgboost",
+          "lightgbm",
+          "elasticnet",
+          "svr",
+          "knn"
+        ]
+      },
+      "description": "回归预测参数"
     }
   },
   "outputs": {
@@ -118,17 +144,13 @@
       "type": "dict",
       "description": "最佳算法的特征重要性排序结果"
     },
-    "timeseries_metrics": {
+    "timeseries_result": {
       "type": "dict",
-      "description": "时间序列回测指标（mae/rmse/mape）"
+      "description": "时间序列多模型结果（best_model、best_metrics、model_results、forecast 等）"
     },
-    "timeseries_forecast": {
-      "type": "list[dict]",
-      "description": "时间序列未来预测点"
-    },
-    "timeseries_model_used": {
-      "type": "str",
-      "description": "时间序列最终采用模型（含fallback信息）"
+    "regression_result": {
+      "type": "dict",
+      "description": "回归多模型结果（best_model、best_metrics、model_results、prediction_table 等）"
     }
   }
 }
